@@ -9,5 +9,11 @@ public class Main {
         }).start(8000);
 
         // api routes be make here u//w//u
+
+        // example API endpoint for refrence
+        app.get("/api/hello", ctx -> {
+            System.out.println("Example api Endpoint");
+            ctx.html("hello world uwu");
+        });
     }
 }
