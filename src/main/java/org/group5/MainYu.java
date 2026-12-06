@@ -7,11 +7,12 @@ import java.io.File;
 import java.util.Scanner;
 import java.io.IOException;
 
-public class Main {
+public class MainYu {
    public static void main(String[] args)throws IOException {
         Javalin app = Javalin.create(javalinConfig -> {
             javalinConfig.staticFiles.add("/public");
         }).start(8000);
+        //ps if you want to load this use http://localhost:8000/indexYu.html
 
         // api routes be make here u//w//u
 

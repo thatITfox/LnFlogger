@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Daily Lost and Found activities</title>
+     <style>
+    /* Hide the text box containers by default */
+    #textInputContainer, #textInputContainer2, #searchSubmitBtn{
+        display: none; 
+        margin-top: 15px;
+    }
+     #searchResults {
+            margin-top: 20px;
+            padding: 10px;
+            background-color: #f0f0f0;
+            border: 1px solid #ccc;
+            white-space: pre-wrap; 
+        }
+</style>
+</head>
+
+<body>
+    <h1>Hello everyone, max the computer fox here</h1>
+    <p>
+        Turns out we can make this some what similar to an apache/nginx
+        workload.
+    </p>
+
+<h2>Choices</h2>
+    <form method="post" action="/sor">
+        Choose action:
+        <select name="cmd" id="cmdSelect" onchange="toggleTextInput()">
+            <option value="none">-- Select --</option>
+            <option value="search">Search</option>
+            <option value="lost">Report Lost</option>
+            <option value="found">Report Found</option>
+        </select>
+        <br>
+        <button type="button" id="searchSubmitBtn" onclick="handleAction()">Search Items</button>
+    </form>
+
+    <!-- Lost Form -->
+    <div id="textInputContainer">
+        <form action="/save-lost" method="post">
+          <label>(lost) Enter item, last seen, contact number:</label><br>
+          <textarea name="message" rows="4" cols="50"></textarea><br>
+          <button type="submit">Save Lost Item</button>
+        </form>
+    </div>
+
+    <!-- Found Form (Fixed placement) -->
+    <div id="textInputContainer2">
+        <form action="/save-found" method="post">
+          <label>(found) Enter item, found location, contact number:</label><br>
+          <textarea name="message" rows="4" cols="50"></textarea><br>
+          <button type="submit">Save Found Item</button>
+        </form>
+    </div>
+<div id="searchResults" style="display:none;"></div>
+
+    <script>
+    function toggleTextInput() {
+        var select = document.getElementById("cmdSelect");
+        var lostContainer = document.getElementById("textInputContainer");
+        var foundContainer = document.getElementById("textInputContainer2");
+         var searchBtn = document.getElementById("searchSubmitBtn");
+        
+        
+        lostContainer.style.display = "none";
+        foundContainer.style.display = "none";
+        searchBtn.style.display = "none";
+
+        if (select.value === "lost") {
+            lostContainer.style.display = "block";
+        } else if (select.value === "found") {
+            foundContainer.style.display = "block";
+            } else if (select.value === "search") {
+            searchBtn.style.display = "inline-block";
+        }
+    }
+    function handleAction() {
+        var resultsDiv = document.getElementById("searchResults");
+        resultsDiv.style.display = "block";
+        resultsDiv.innerHTML = "Loading..."; // Show a loading message
+
+        fetch('/search')
+            .then(response => response.text())
+            .then(data => {
+                resultsDiv.innerHTML = data;
+            })
+            .catch(error => {
+                resultsDiv.innerHTML = "Error fetching data.";
+            });
+    }
+    </script>
+</body>
+</body>
+</html>
