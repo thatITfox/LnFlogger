@@ -7,6 +7,24 @@ import java.io.File;
 import java.util.Scanner;
 import java.io.IOException;
 
+
+ class Item {
+    private String itemName;
+    private String location;
+    private String contactNumber;
+
+    public Item(String itemName, String location, String contactNumber) {
+        this.itemName = itemName;
+        this.location = location;
+        this.contactNumber = contactNumber;
+    }
+
+    
+    public String toFileString() {
+        return "Item: " + itemName + " | Location: " + location + " | Contact: " + contactNumber;
+    }
+}
+
 public class MainYu {
    public static void main(String[] args)throws IOException {
         Javalin app = Javalin.create(javalinConfig -> {
@@ -34,12 +52,35 @@ public class MainYu {
     }
 });  
 
-        // 2. The Save Lost Route (Top-level, completely independent)
-        app.post("/save-lost", ctx -> {
+       app.post("/save-lost", ctx -> {
             String userText = ctx.formParam("message");
             if (userText != null) {
-                try ( FileOutputStream fost = new FileOutputStream("lostlist.txt",true)) {
-                    fost.write((userText + "\n").getBytes(StandardCharsets.UTF_8));
+                // 1. Split the user input by commas
+                String[] parts = userText.split(",");
+                
+                // Extract and validate Name
+String name = "Unknown Item";
+if (parts.length > 0 && !parts[0].trim().isEmpty()) {
+    name = parts[0].trim();
+}
+
+// Extract and validate Location
+String location = "Unknown Location";
+if (parts.length > 1 && !parts[1].trim().isEmpty()) {
+    location = parts[1].trim();
+}
+
+// Extract and validate Contact
+String contact = "No Contact";
+if (parts.length > 2 && !parts[2].trim().isEmpty()) {
+    contact = parts[2].trim();
+}
+                
+                Item lostItem = new Item(name, location, contact);
+                
+                // 3. Save the formatted string to the file
+                try (FileOutputStream fost = new FileOutputStream("lostlist.txt", true)) {
+                    fost.write((lostItem.toFileString() + "\n").getBytes(StandardCharsets.UTF_8));
                     ctx.result("Lost item saved successfully!");
                 } catch (Exception e) {
                     ctx.status(500).result("Error saving lost item.");
@@ -49,12 +90,34 @@ public class MainYu {
             }
         });
 
-        // 3. The Save Found Route (Top-level, completely independent)
         app.post("/save-found", ctx -> {
             String userText = ctx.formParam("message");
             if (userText != null) {
-                try (FileOutputStream fos = new FileOutputStream("foundlist.txt",true)) {
-                    fos.write((userText + "\n").getBytes(StandardCharsets.UTF_8));
+                // 1. Split the user input by commas
+                String[] parts = userText.split(",");
+                
+                // Extract and validate Name
+String name = "Unknown Item";
+if (parts.length > 0 && !parts[0].trim().isEmpty()) {
+    name = parts[0].trim();
+}
+
+// Extract and validate Location
+String location = "Unknown Location";
+if (parts.length > 1 && !parts[1].trim().isEmpty()) {
+    location = parts[1].trim();
+}
+
+// Extract and validate Contact
+String contact = "No Contact";
+if (parts.length > 2 && !parts[2].trim().isEmpty()) {
+    contact = parts[2].trim();
+}
+                Item foundItem = new Item(name, location, contact);
+                
+                // 3. Save the formatted string to the file
+                try (FileOutputStream fos = new FileOutputStream("foundlist.txt", true)) {
+                    fos.write((foundItem.toFileString() + "\n").getBytes(StandardCharsets.UTF_8));
                     ctx.result("Found item saved successfully!");
                 } catch (Exception e) {
                     ctx.status(500).result("Error saving found item.");
