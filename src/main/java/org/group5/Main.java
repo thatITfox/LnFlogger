@@ -22,11 +22,15 @@ public class Main {
     private static final Path FOUND_FILE = Paths.get("found.txt");
     private static final Path IMAGE_DIR = Paths.get("webimages");
 
-    // one report: name, description, location, contact details, image id
+    // one report: name, description, location, contact details, image id,
+    // and the hash of the password that allows deleting the report.
     // stored as a comma separated line (like a csv file) in lost.txt / found.txt
-    public record Item(String name, String description, String location, String contact, String imageId) {}
+    public record Item(String name, String description, String location, String contact, String imageId, String passwordHash) {}
 
-    // answer of a report submission
+    // what the api gives back for one report (the password hash is not exposed)
+    public record PublicItem(String name, String description, String location, String contact, String imageId) {}
+
+    // answer of a report submission or deletion
     public record ReportResult(String status, String imageId, String message) {}
 
     public static void main(String[] args) throws IOException {
@@ -49,13 +53,19 @@ public class Main {
         app.post("/api/found-item", ctx -> ctx.json(saveReport(ctx, FOUND_FILE)));
 
         // route to get a list of found items
-        app.get("/api/found-item", ctx -> ctx.json(readItems(FOUND_FILE)));
+        app.get("/api/found-item", ctx -> ctx.json(toPublicItems(readItems(FOUND_FILE))));
+
+        // route to delete a found report (index + password)
+        app.post("/api/found-item/delete", ctx -> ctx.json(deleteReport(ctx, FOUND_FILE)));
 
         // route to post lost items
         app.post("/api/lost-item", ctx -> ctx.json(saveReport(ctx, LOST_FILE)));
 
         // route to get a list of lost items
-        app.get("/api/lost-item", ctx -> ctx.json(readItems(LOST_FILE)));
+        app.get("/api/lost-item", ctx -> ctx.json(toPublicItems(readItems(LOST_FILE))));
+
+        // route to delete a lost report (index + password)
+        app.post("/api/lost-item/delete", ctx -> ctx.json(deleteReport(ctx, LOST_FILE)));
     }
 
     /**
@@ -67,6 +77,7 @@ public class Main {
         String description = orEmpty(ctx.formParam("description"));
         String location = orEmpty(ctx.formParam("location"));
         String contact = orEmpty(ctx.formParam("contact"));
+        String password = orEmpty(ctx.formParam("password"));
 
         if (name.isBlank() || description.isBlank()) {
             ctx.status(400);
@@ -85,12 +96,74 @@ public class Main {
             Files.write(IMAGE_DIR.resolve(imageId), bytes);
         }
 
-        String line = toCsvLine(name, description, location, contact, imageId);
+        // the password is only stored as its hash; "-" means no password was given
+        String passwordHash = password.isBlank() ? "-" : sha256Hex(password.getBytes(StandardCharsets.UTF_8));
+
+        String line = toCsvLine(name, description, location, contact, imageId, passwordHash);
         synchronized (Main.class) {
             Files.write(file, (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8),
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         }
         return new ReportResult("ok", imageId, null);
+    }
+
+    /**
+     * Deletes the report at the given line index when the password matches
+     * the stored hash. Also removes the image of the deleted report.
+     */
+    private static ReportResult deleteReport(Context ctx, Path file) throws Exception {
+        int index;
+        try {
+            index = Integer.parseInt(orEmpty(ctx.formParam("index")));
+        } catch (NumberFormatException e) {
+            ctx.status(400);
+            return new ReportResult("error", null, "invalid index");
+        }
+        String password = orEmpty(ctx.formParam("password"));
+
+        // read all lines into a plain array with a counter
+        String[] lines = new String[16];
+        int count = 0;
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (count == lines.length) lines = grow(lines);
+                lines[count++] = line;
+            }
+        }
+        if (index < 0 || index >= count) {
+            ctx.status(404);
+            return new ReportResult("error", null, "no report with that index");
+        }
+
+        // check the password against the stored hash
+        String[] f = parseCsvLine(lines[index]);
+        String passwordHash = f.length > 5 ? f[5] : "";
+        String imageId = f.length > 4 ? f[4] : "-";
+        if (passwordHash.isBlank() || passwordHash.equals("-")) {
+            ctx.status(403);
+            return new ReportResult("error", null, "this report has no password and cannot be deleted");
+        }
+        if (password.isBlank() || !sha256Hex(password.getBytes(StandardCharsets.UTF_8)).equals(passwordHash)) {
+            ctx.status(403);
+            return new ReportResult("error", null, "wrong password");
+        }
+
+        // rewrite the file without the deleted line
+        synchronized (Main.class) {
+            try (var writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                for (int i = 0; i < count; i++) {
+                    if (i == index) continue;
+                    writer.write(lines[i]);
+                    writer.write(System.lineSeparator());
+                }
+            }
+            if (!imageId.equals("-")) {
+                Files.deleteIfExists(IMAGE_DIR.resolve(imageId));
+            }
+        }
+        return new ReportResult("ok", null, null);
     }
 
     /**
@@ -111,13 +184,24 @@ public class Main {
                         f.length > 1 ? f[1] : "",
                         f.length > 2 ? f[2] : "",
                         f.length > 3 ? f[3] : "",
-                        f.length > 4 ? f[4] : "-");
+                        f.length > 4 ? f[4] : "-",
+                        f.length > 5 ? f[5] : "");
             }
         }
         // copy to an array of the exact size
         Item[] result = new Item[count];
         for (int i = 0; i < count; i++) {
             result[i] = items[i];
+        }
+        return result;
+    }
+
+    /** copies the items without the password hash, for the api answers */
+    private static PublicItem[] toPublicItems(Item[] items) {
+        PublicItem[] result = new PublicItem[items.length];
+        for (int i = 0; i < items.length; i++) {
+            Item item = items[i];
+            result[i] = new PublicItem(item.name(), item.description(), item.location(), item.contact(), item.imageId());
         }
         return result;
     }

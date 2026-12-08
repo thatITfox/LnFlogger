@@ -14,6 +14,11 @@
         .item { border: 1px solid #ccc; border-radius: 6px; padding: 0.75rem; margin: 1rem 0; }
         .item img { max-width: 100%; margin-top: 0.5rem; }
         .item .meta { color: #555; font-size: 0.9rem; }
+        .item .mark { font-size: 0.9rem; margin-top: 0.5rem; display: flex; align-items: center; gap: 0.35rem; }
+        .delete-bar { margin: 0.5rem 0 1rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+        .delete-bar input { padding: 0.4rem; font: inherit; }
+        .delete-bar button { padding: 0.4rem 1rem; font: inherit; cursor: pointer; }
+        #delete-status { font-size: 0.9rem; color: #555; }
         #status { margin-top: 0.5rem; font-weight: bold; }
     </style>
 </head>
@@ -35,6 +40,9 @@
         <label>Contact details (email or phone)
             <input type="text" name="contact" required>
         </label>
+        <label>Password (save it, needed to delete your report later)
+            <input type="password" name="password" required>
+        </label>
         <label>Image of the item (optional)
             <input type="file" name="image" accept="image/*">
         </label>
@@ -43,6 +51,11 @@
     </form>
 
     <h2>All found items</h2>
+    <div class="delete-bar">
+        <input type="password" id="delete-password" placeholder="Password">
+        <button type="button" id="delete-button">Delete marked reports</button>
+        <span id="delete-status"></span>
+    </div>
     <div id="items"><p>Loading...</p></div>
 
     <script>
@@ -64,7 +77,9 @@
                     return;
                 }
                 list.innerHTML = '';
-                for (const item of items.slice().reverse()) { // newest first
+                const shown = items.slice().reverse(); // newest first
+                shown.forEach(function (item, displayIndex) {
+                    const originalIndex = items.length - 1 - displayIndex; // line number in found.txt
                     const box = document.createElement('div');
                     box.className = 'item';
                     box.innerHTML =
@@ -79,12 +94,46 @@
                         img.loading = 'lazy';
                         box.appendChild(img);
                     }
+                    // mark for deletion, like on the image boards
+                    const mark = document.createElement('label');
+                    mark.className = 'mark';
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.dataset.index = originalIndex;
+                    mark.appendChild(checkbox);
+                    mark.appendChild(document.createTextNode('mark for deletion'));
+                    box.appendChild(mark);
                     list.appendChild(box);
-                }
+                });
             } catch (err) {
                 list.innerHTML = '<p>Could not load the items.</p>';
             }
         }
+
+        // delete every marked report after checking the password, one request each
+        document.getElementById('delete-button').addEventListener('click', async function () {
+            const status = document.getElementById('delete-status');
+            const password = document.getElementById('delete-password').value;
+            const marked = Array.from(document.querySelectorAll('#items input[type="checkbox"]:checked'))
+                .map(function (checkbox) { return checkbox.dataset.index; });
+            if (!marked.length) { status.textContent = 'Mark at least one report first.'; return; }
+            if (!password) { status.textContent = 'Enter the password of the marked reports.'; return; }
+            let deleted = 0;
+            const problems = [];
+            for (const index of marked) {
+                try {
+                    const body = new URLSearchParams({ index: index, password: password });
+                    const response = await fetch(API + '/delete', { method: 'POST', body: body });
+                    const result = await response.json();
+                    if (response.ok) deleted++;
+                    else problems.push('report ' + (Number(index) + 1) + ': ' + (result.message || 'failed'));
+                } catch (err) {
+                    problems.push('report ' + (Number(index) + 1) + ': failed');
+                }
+            }
+            status.textContent = deleted + ' deleted.' + (problems.length ? ' ' + problems.join(' ') : '');
+            await loadItems();
+        });
 
         document.getElementById('report-form').addEventListener('submit', async function (event) {
             event.preventDefault();
