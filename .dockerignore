@@ -1,0 +1,9 @@
+# never bake these into the docker image
+.env
+data/
+target/
+.idea/
+.git/
+webimages/
+lost.txt
+found.txt

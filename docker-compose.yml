@@ -1,0 +1,15 @@
+services:
+  lnflogger:
+    build: .
+    image: lnflogger
+    container_name: lnflogger
+    ports:
+      # host port comes from PORT in the .env file, 8000 when it is not set
+      - "${PORT:-8000}:8000"
+    # the AI settings are passed from the .env file next to this compose file
+    env_file:
+      - .env
+    # reports and uploaded images survive container rebuilds
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

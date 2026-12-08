@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Analyze the lost and found reports</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* Page accent: indigo for "AI check" */
+        :root {
+            --bg: #f5f6fa; --surface: #ffffff; --surface-2: #f0f2f7;
+            --text: #141824; --muted: #5f6679; --border: #e2e5ee;
+            --accent: #4f46e5; --accent-hover: #4338ca; --accent-soft: #eef0ff; --on-accent: #ffffff;
+            --lost: #ea580c; --lost-soft: #fff1e8;
+            --found: #0f9488; --found-soft: #e3f6f3;
+            --radius: 16px; --radius-sm: 10px;
+            --shadow: 0 1px 2px rgba(20,24,36,.04), 0 10px 30px -12px rgba(20,24,36,.12);
+            color-scheme: light dark;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0d0f15; --surface: #151823; --surface-2: #1c2030;
+                --text: #e9ebf3; --muted: #9ba2b6; --border: #272c3c;
+                --accent: #818cf8; --accent-hover: #a5b4fc; --accent-soft: rgba(129,140,248,.14); --on-accent: #0b0d24;
+                --lost: #fb923c; --lost-soft: rgba(251,146,60,.14);
+                --found: #2dd4bf; --found-soft: rgba(45,212,191,.14);
+                --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px -12px rgba(0,0,0,.5);
+            }
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
+        body {
+            font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg); color: var(--text); line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+        a { color: var(--accent); text-decoration: none; font-weight: 600; }
+        a:hover { text-decoration: underline; }
+
+        /* ---------- top bar ---------- */
+        .topbar {
+            position: sticky; top: 0; z-index: 10;
+            background: color-mix(in srgb, var(--bg) 82%, transparent);
+            backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+            border-bottom: 1px solid var(--border);
+        }
+        .topbar-inner {
+            max-width: 1120px; margin: 0 auto; padding: .75rem 1rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        }
+        .brand { display: flex; align-items: center; gap: .6rem; font-weight: 800; color: var(--text); letter-spacing: -.01em; }
+        .brand:hover { text-decoration: none; }
+        .brand-mark {
+            width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+            background: linear-gradient(135deg, #6366f1, #14b8a6); color: #fff;
+        }
+        .brand-name span { color: var(--muted); font-weight: 600; }
+        .nav { display: flex; gap: .25rem; }
+        .nav a { padding: .45rem .85rem; border-radius: 999px; color: var(--muted); font-size: .92rem; white-space: nowrap; }
+        .nav a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+        .nav a.active { background: var(--accent-soft); color: var(--accent); }
+        @media (max-width: 480px) { .brand-name { display: none; } .nav a { padding: .4rem .6rem; } }
+
+        /* ---------- page ---------- */
+        .page { max-width: 820px; margin: 0 auto; padding: 2.25rem 1rem 4rem; }
+        .eyebrow {
+            display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .75rem; border-radius: 999px;
+            background: var(--accent-soft); color: var(--accent);
+            font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+        }
+        h1 { font-size: clamp(2rem, 4.5vw, 2.8rem); line-height: 1.1; letter-spacing: -.03em; margin: .8rem 0 .6rem; font-weight: 800; }
+        .crumbs { margin: 0 0 2rem; color: var(--muted); font-size: .95rem; }
+
+        .card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.75rem;
+        }
+
+        /* ---------- intro / action card ---------- */
+        .run { position: relative; overflow: hidden; }
+        .run::before {
+            content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+            background:
+                    radial-gradient(50% 80% at 0% 0%, var(--lost-soft), transparent 70%),
+                    radial-gradient(50% 80% at 100% 100%, var(--found-soft), transparent 70%);
+        }
+        .run > * { position: relative; z-index: 1; }
+        .run-head { display: flex; align-items: center; gap: .9rem; margin-bottom: 1rem; }
+        .run-icon {
+            flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+            background: linear-gradient(135deg, var(--lost), var(--accent) 55%, var(--found)); color: #fff;
+            box-shadow: 0 10px 24px -12px var(--accent);
+        }
+        .run-head h2 { margin: 0; font-size: 1.2rem; letter-spacing: -.01em; }
+        .run-head .hint { margin: 0; color: var(--muted); font-size: .88rem; }
+        .run > p.intro { margin: 0 0 1.5rem; color: var(--muted); font-size: 1.02rem; }
+
+        #analyze-button {
+            display: inline-flex; align-items: center; gap: .6rem;
+            padding: .9rem 1.5rem; border: 0; border-radius: 12px;
+            background: var(--accent); color: var(--on-accent);
+            font: inherit; font-weight: 700; cursor: pointer;
+            box-shadow: 0 12px 26px -12px var(--accent);
+            transition: background .15s, transform .15s, opacity .15s;
+        }
+        #analyze-button::before {
+            content: ""; width: 16px; height: 16px; flex: none;
+            background: currentColor;
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z'/%3E%3C/svg%3E") center / contain no-repeat;
+        }
+        #analyze-button:hover { background: var(--accent-hover); transform: translateY(-2px); }
+        #analyze-button:disabled { opacity: .75; cursor: progress; transform: none; }
+        #analyze-button:disabled::before {
+            -webkit-mask: none; mask: none; background: none;
+            border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%;
+            width: 14px; height: 14px; animation: spin .8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        #status {
+            display: inline-block; margin: 1rem 0 0; padding: .45rem .85rem; border-radius: 999px;
+            background: var(--surface-2); color: var(--muted); font-size: .88rem; font-weight: 600;
+        }
+        #status:empty { display: none; }
+
+        /* ---------- AI result ---------- */
+        #analysis {
+            display: none; /* the script shows it when the result arrives */
+            margin-top: 1.5rem; padding: 1.75rem;
+            background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent);
+            border-radius: var(--radius); box-shadow: var(--shadow);
+            overflow-wrap: break-word; animation: rise .35s ease-out;
+        }
+        @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        #analysis > :first-child { margin-top: 0; }
+        #analysis > :last-child { margin-bottom: 0; }
+        #analysis h1, #analysis h2, #analysis h3, #analysis h4 { line-height: 1.25; letter-spacing: -.015em; margin: 1.6rem 0 .6rem; }
+        #analysis h1 { font-size: 1.5rem; }
+        #analysis h2 { font-size: 1.25rem; padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+        #analysis h3 { font-size: 1.08rem; }
+        #analysis h4 { font-size: 1rem; color: var(--muted); }
+        #analysis p, #analysis ul, #analysis ol { margin: 0 0 .9rem; }
+        #analysis ul, #analysis ol { padding-left: 1.4rem; }
+        #analysis li { margin: .25rem 0; }
+        #analysis li::marker { color: var(--accent); }
+        #analysis strong { color: var(--text); }
+        #analysis hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+        #analysis blockquote {
+            margin: 0 0 1rem; padding: .6rem 1rem; border-left: 3px solid var(--accent);
+            background: var(--accent-soft); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; color: var(--text);
+        }
+        #analysis code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88em;
+            background: var(--surface-2); padding: .12em .4em; border-radius: 6px;
+        }
+        #analysis pre {
+            white-space: pre-wrap; background: var(--surface-2); padding: .9rem 1rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm); margin: 0 0 1rem;
+        }
+        #analysis pre code { background: none; padding: 0; }
+        #analysis table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; font-size: .92rem; display: block; overflow-x: auto; }
+        #analysis th, #analysis td { text-align: left; padding: .55rem .75rem; border-bottom: 1px solid var(--border); }
+        #analysis th { background: var(--surface-2); font-weight: 700; }
+
+        footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 2rem 1rem; border-top: 1px solid var(--border); }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; animation: none !important; }
+        }
+    </style>
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" href="/">
+                <span class="brand-mark">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                </span>
+            <span class="brand-name">LnF<span>logger</span></span>
+        </a>
+        <nav class="nav">
+            <a href="/">Home</a>
+            <a href="/lost">Lost</a>
+            <a href="/found">Found</a>
+            <a href="/analyze" class="active">AI check</a>
+        </nav>
+    </div>
+</header>
+
+<main class="page">
+    <span class="eyebrow">AI check</span>
+    <h1>Analyze reports</h1>
+    <p class="crumbs"><a href="/">&larr; back to the home page</a></p>
+
+    <section class="card run">
+        <div class="run-head">
+                <span class="run-icon">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+                </span>
+            <div>
+                <h2>Match lost and found items</h2>
+                <p class="hint">Reads every report on both boards</p>
+            </div>
+        </div>
+        <p class="intro">
+            This page asks the AI to read every lost and found report and figure
+            out which lost items might already have been found. It also gets a
+            short summary of everything that was reported.
+        </p>
+
+        <button type="button" id="analyze-button">Analyze the reports</button>
+        <p id="status"></p>
+    </section>
+
+    <div id="analysis"></div>
+</main>
+
+<footer>LnFlogger &middot; helping lost things find their way home</footer>
+
+<!-- markdown renderer (marked) and html sanitizer (dompurify) -->
+<script src="/js/marked.min.js"></script>
+<script src="/js/purify.min.js"></script>
+<script>
+    /** renders the analysis as markdown; falls back to plain text */
+    function showAnalysis(text) {
+        const analysis = document.getElementById('analysis');
+        if (window.marked && window.DOMPurify) {
+            analysis.innerHTML = DOMPurify.sanitize(marked.parse(text));
+        } else {
+            analysis.textContent = text;
+        }
+        analysis.style.display = 'block';
+    }
+
+    document.getElementById('analyze-button').addEventListener('click', async function () {
+        const status = document.getElementById('status');
+        const button = this;
+        button.disabled = true;
+        status.textContent = 'Thinking, this can take a moment...';
+        document.getElementById('analysis').style.display = 'none';
+        try {
+            const response = await fetch('/api/analyze', { method: 'POST' });
+            const result = await response.json();
+            if (response.ok) {
+                status.textContent = 'Done.';
+                showAnalysis(result.analysis);
+            } else {
+                status.textContent = 'Could not analyze: ' + (result.message || 'unknown error');
+            }
+        } catch (err) {
+            status.textContent = 'Could not reach the site, please try again.';
+        } finally {
+            button.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Find or Report found items</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* Page accent: teal for "found" */
+        :root {
+            --bg: #f5f6fa; --surface: #ffffff; --surface-2: #f0f2f7;
+            --text: #141824; --muted: #5f6679; --border: #e2e5ee;
+            --accent: #0f9488; --accent-hover: #0b7a70; --accent-soft: #e3f6f3; --on-accent: #ffffff;
+            --danger: #dc2626; --danger-soft: #fdecec;
+            --radius: 16px; --radius-sm: 10px;
+            --shadow: 0 1px 2px rgba(20,24,36,.04), 0 10px 30px -12px rgba(20,24,36,.12);
+            color-scheme: light dark;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0d0f15; --surface: #151823; --surface-2: #1c2030;
+                --text: #e9ebf3; --muted: #9ba2b6; --border: #272c3c;
+                --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: rgba(45,212,191,.14); --on-accent: #04201c;
+                --danger: #f87171; --danger-soft: rgba(248,113,113,.14);
+                --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px -12px rgba(0,0,0,.5);
+            }
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
+        body {
+            font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg); color: var(--text); line-height: 1.55;
+            -webkit-font-smoothing: antialiased;
+        }
+        a { color: var(--accent); text-decoration: none; font-weight: 600; }
+        a:hover { text-decoration: underline; }
+
+        /* ---------- top bar ---------- */
+        .topbar {
+            position: sticky; top: 0; z-index: 10;
+            background: color-mix(in srgb, var(--bg) 82%, transparent);
+            backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+            border-bottom: 1px solid var(--border);
+        }
+        .topbar-inner {
+            max-width: 1120px; margin: 0 auto; padding: .75rem 1rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        }
+        .brand { display: flex; align-items: center; gap: .6rem; font-weight: 800; color: var(--text); letter-spacing: -.01em; }
+        .brand:hover { text-decoration: none; }
+        .brand-mark {
+            width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+            background: linear-gradient(135deg, #6366f1, #14b8a6); color: #fff;
+        }
+        .brand-name span { color: var(--muted); font-weight: 600; }
+        .nav { display: flex; gap: .25rem; }
+        .nav a { padding: .45rem .85rem; border-radius: 999px; color: var(--muted); font-size: .92rem; }
+        .nav a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+        .nav a.active { background: var(--accent-soft); color: var(--accent); }
+        @media (max-width: 400px) { .brand-name { display: none; } }
+
+        /* ---------- page header ---------- */
+        .page { max-width: 1120px; margin: 0 auto; padding: 2.25rem 1rem 4rem; }
+        .page-head { margin-bottom: 2rem; }
+        .eyebrow {
+            display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .75rem; border-radius: 999px;
+            background: var(--accent-soft); color: var(--accent);
+            font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+        }
+        h1 { font-size: clamp(2rem, 4.5vw, 2.8rem); line-height: 1.1; letter-spacing: -.03em; margin: .8rem 0 .6rem; font-weight: 800; }
+        .crumbs { margin: 0; color: var(--muted); font-size: .95rem; }
+        h2 { font-size: 1.15rem; letter-spacing: -.01em; margin: 0 0 .25rem; }
+        .sub { margin: 0 0 1.25rem; color: var(--muted); font-size: .9rem; }
+
+        .layout { display: grid; gap: 2rem; }
+        @media (min-width: 920px) { .layout { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); align-items: start; } }
+
+        .card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.5rem;
+        }
+
+        /* ---------- form ---------- */
+        #report-form label { display: block; margin-top: 1rem; font-weight: 600; font-size: .88rem; }
+        #report-form label:first-of-type { margin-top: 0; }
+        #report-form input[type="text"],
+        #report-form input[type="password"],
+        #report-form textarea,
+        .delete-bar input {
+            width: 100%; margin-top: .4rem; padding: .65rem .8rem;
+            font: inherit; font-weight: 400; font-size: .95rem; color: var(--text);
+            background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+            transition: border-color .15s, box-shadow .15s, background .15s;
+        }
+        #report-form input:focus, #report-form textarea:focus, .delete-bar input:focus {
+            outline: none; border-color: var(--accent); background: var(--surface);
+            box-shadow: 0 0 0 4px var(--accent-soft);
+        }
+        #report-form textarea { resize: vertical; min-height: 90px; }
+        #report-form input[type="file"] {
+            display: block; width: 100%; margin-top: .4rem; padding: .6rem;
+            border: 1.5px dashed var(--border); border-radius: var(--radius-sm);
+            background: var(--surface-2); color: var(--muted);
+            font: inherit; font-weight: 400; font-size: .85rem; cursor: pointer;
+        }
+        #report-form input[type="file"]:hover { border-color: var(--accent); }
+        #report-form input[type="file"]::file-selector-button {
+            margin-right: .75rem; padding: .45rem .85rem; border: 0; border-radius: 8px;
+            background: var(--accent-soft); color: var(--accent); font: inherit; font-weight: 700; cursor: pointer;
+        }
+        #report-form button[type="submit"] {
+            width: 100%; margin-top: 1.4rem; padding: .85rem 1rem; border: 0; border-radius: var(--radius-sm);
+            background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer;
+            box-shadow: 0 10px 24px -12px var(--accent);
+            transition: background .15s, transform .05s;
+        }
+        #report-form button[type="submit"]:hover { background: var(--accent-hover); }
+        #report-form button[type="submit"]:active { transform: translateY(1px); }
+        #status {
+            margin: .9rem 0 0; padding: .6rem .8rem; border-radius: var(--radius-sm);
+            background: var(--accent-soft); color: var(--accent);
+            font-size: .9rem; font-weight: 600; text-align: center;
+        }
+        #status:empty { display: none; }
+
+        /* ---------- list ---------- */
+        .delete-bar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+            padding: .75rem; margin: 0 0 1.25rem;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+        }
+        .delete-bar input { flex: 1 1 180px; width: auto; margin-top: 0; }
+        .delete-bar button {
+            padding: .65rem 1.1rem; border: 0; border-radius: var(--radius-sm);
+            background: var(--danger-soft); color: var(--danger);
+            font: inherit; font-weight: 700; font-size: .9rem; cursor: pointer;
+            transition: background .15s, color .15s;
+        }
+        .delete-bar button:hover { background: var(--danger); color: #fff; }
+        #delete-status { flex-basis: 100%; font-size: .85rem; color: var(--muted); }
+        #delete-status:empty { display: none; }
+
+        #items { display: grid; gap: 1rem; }
+        @media (min-width: 640px) { #items { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        #items > p {
+            grid-column: 1 / -1; margin: 0; padding: 3rem 1rem; text-align: center; color: var(--muted);
+            background: var(--surface); border: 1.5px dashed var(--border); border-radius: var(--radius);
+        }
+
+        .item {
+            position: relative; overflow: hidden; display: flex; flex-direction: column;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+            box-shadow: var(--shadow); padding: 1.1rem 1.15rem 1rem;
+            transition: transform .15s, border-color .15s, box-shadow .15s;
+        }
+        .item::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--accent); }
+        .item:hover { transform: translateY(-2px); }
+        .item strong { display: block; font-size: 1.02rem; line-height: 1.35; word-break: break-word; }
+        .item .meta { margin: .35rem 0 .9rem; color: var(--muted); font-size: .86rem; word-break: break-word; }
+        .item img {
+            order: -1; display: block; width: calc(100% + 2.3rem); max-width: none;
+            margin: -1.1rem -1.15rem 1rem; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface-2);
+        }
+        .item .mark {
+            margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--border);
+            display: flex; align-items: center; gap: .45rem;
+            font-size: .82rem; color: var(--muted); cursor: pointer; user-select: none;
+        }
+        .item .mark input { width: 16px; height: 16px; margin: 0; accent-color: var(--danger); cursor: pointer; }
+        .item:has(.mark input:checked) { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+        .item:has(.mark input:checked) .mark { color: var(--danger); font-weight: 600; }
+
+        footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 2rem 1rem; border-top: 1px solid var(--border); }
+
+        @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    </style>
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" href="/">
+                <span class="brand-mark">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                </span>
+            <span class="brand-name">LnF<span>logger</span></span>
+        </a>
+        <nav class="nav">
+            <a href="/">Home</a>
+            <a href="/lost">Lost</a>
+            <a href="/found" class="active">Found</a>
+            <a href="/analyze">AI check</a>
+        </nav>
+    </div>
+</header>
+
+<main class="page">
+    <div class="page-head">
+        <span class="eyebrow">Found board</span>
+        <h1>Found items</h1>
+        <p class="crumbs"><a href="/">&larr; back to the home page</a> &middot; looking for something you lost? <a href="/lost">go to the lost page</a></p>
+    </div>
+
+    <div class="layout">
+        <section class="card">
+            <h2>Report a found item</h2>
+            <p class="sub">Help the owner get it back. It only takes a minute.</p>
+            <form id="report-form">
+                <label>Your name
+                    <input type="text" name="name" required>
+                </label>
+                <label>Description of the item
+                    <textarea name="description" rows="3" required></textarea>
+                </label>
+                <label>Where did you find it?
+                    <input type="text" name="location" required>
+                </label>
+                <label>Contact details (email or phone)
+                    <input type="text" name="contact" required>
+                </label>
+                <label>Password (save it, needed to delete your report later)
+                    <input type="password" name="password" required>
+                </label>
+                <label>Image of the item (optional)
+                    <input type="file" name="image" accept="image/*">
+                </label>
+                <button type="submit">Report found item</button>
+                <p id="status"></p>
+            </form>
+        </section>
+
+        <section>
+            <h2>All found items</h2>
+            <p class="sub">Newest first. Tick your own reports and enter their password to remove them.</p>
+            <div class="delete-bar">
+                <input type="password" id="delete-password" placeholder="Password">
+                <button type="button" id="delete-button">Delete marked reports</button>
+                <span id="delete-status"></span>
+            </div>
+            <div id="items"><p>Loading...</p></div>
+        </section>
+    </div>
+</main>
+
+<footer>LnFlogger &middot; helping lost things find their way home</footer>
+
+<script>
+    const API = '/api/found-item';
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
+    }
+
+    async function loadItems() {
+        const list = document.getElementById('items');
+        try {
+            const response = await fetch(API);
+            const items = await response.json();
+            if (!items.length) {
+                list.innerHTML = '<p>No found items reported yet.</p>';
+                return;
+            }
+            list.innerHTML = '';
+            const shown = items.slice().reverse(); // newest first
+            shown.forEach(function (item, displayIndex) {
+                const originalIndex = items.length - 1 - displayIndex; // line number in found.txt
+                const box = document.createElement('div');
+                box.className = 'item';
+                box.innerHTML =
+                    '<div><strong>' + escapeHtml(item.description) + '</strong></div>' +
+                    '<div class="meta">found by ' + escapeHtml(item.name) +
+                    ' at ' + escapeHtml(item.location) +
+                    ' &middot; contact: ' + escapeHtml(item.contact) + '</div>';
+                if (item.imageId && item.imageId !== '-') {
+                    const img = document.createElement('img');
+                    img.src = '/webimages/' + encodeURIComponent(item.imageId);
+                    img.alt = 'image of the found item';
+                    img.loading = 'lazy';
+                    box.appendChild(img);
+                }
+                // mark for deletion, like on the image boards
+                const mark = document.createElement('label');
+                mark.className = 'mark';
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.dataset.index = originalIndex;
+                mark.appendChild(checkbox);
+                mark.appendChild(document.createTextNode('mark for deletion'));
+                box.appendChild(mark);
+                list.appendChild(box);
+            });
+        } catch (err) {
+            list.innerHTML = '<p>Could not load the items.</p>';
+        }
+    }
+
+    // delete every marked report after checking the password, one request each
+    document.getElementById('delete-button').addEventListener('click', async function () {
+        const status = document.getElementById('delete-status');
+        const password = document.getElementById('delete-password').value;
+        const marked = Array.from(document.querySelectorAll('#items input[type="checkbox"]:checked'))
+            .map(function (checkbox) { return checkbox.dataset.index; });
+        if (!marked.length) { status.textContent = 'Mark at least one report first.'; return; }
+        if (!password) { status.textContent = 'Enter the password of the marked reports.'; return; }
+        let deleted = 0;
+        const problems = [];
+        for (const index of marked) {
+            try {
+                const body = new URLSearchParams({ index: index, password: password });
+                const response = await fetch(API + '/delete', { method: 'POST', body: body });
+                const result = await response.json();
+                if (response.ok) deleted++;
+                else problems.push('report ' + (Number(index) + 1) + ': ' + (result.message || 'failed'));
+            } catch (err) {
+                problems.push('report ' + (Number(index) + 1) + ': failed');
+            }
+        }
+        status.textContent = deleted + ' deleted.' + (problems.length ? ' ' + problems.join(' ') : '');
+        await loadItems();
+    });
+
+    document.getElementById('report-form').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const status = document.getElementById('status');
+        status.textContent = 'Reporting...';
+        try {
+            const response = await fetch(API, { method: 'POST', body: new FormData(this) });
+            const result = await response.json();
+            if (response.ok) {
+                status.textContent = 'Reported! Thank you.';
+                this.reset();
+                await loadItems();
+            } else {
+                status.textContent = 'Could not report: ' + (result.message || 'missing fields');
+            }
+        } catch (err) {
+            status.textContent = 'Could not report, please try again.';
+        }
+    });
+
+    loadItems();
+</script>
+</body>
+</html>
