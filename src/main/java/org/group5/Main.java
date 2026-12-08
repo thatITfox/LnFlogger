@@ -5,6 +5,7 @@ import io.javalin.http.Context;
 import io.javalin.http.UploadedFile;
 import io.javalin.http.staticfiles.Location;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -13,9 +14,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 
 public class Main {
 
@@ -27,6 +25,9 @@ public class Main {
     // one report: name, description, location, contact details, image id
     // stored as a comma separated line (like a csv file) in lost.txt / found.txt
     public record Item(String name, String description, String location, String contact, String imageId) {}
+
+    // answer of a report submission
+    public record ReportResult(String status, String imageId, String message) {}
 
     public static void main(String[] args) throws IOException {
         // make sure the image folder and the data files exist
@@ -61,7 +62,7 @@ public class Main {
      * Reads the report fields from the form, saves the optional image into
      * webimages/ under a hash generated id, and appends the record to the file.
      */
-    private static Map<String, String> saveReport(Context ctx, Path file) throws Exception {
+    private static ReportResult saveReport(Context ctx, Path file) throws Exception {
         String name = orEmpty(ctx.formParam("name"));
         String description = orEmpty(ctx.formParam("description"));
         String location = orEmpty(ctx.formParam("location"));
@@ -69,21 +70,19 @@ public class Main {
 
         if (name.isBlank() || description.isBlank()) {
             ctx.status(400);
-            return Map.of("status", "error", "message", "name and description are required");
+            return new ReportResult("error", null, "name and description are required");
         }
 
         // optional image: stored in webimages/ under a SHA-256 hash id
         String imageId = "-"; // "-" means the report has no image
-        for (UploadedFile upload : ctx.uploadedFiles("image")) {
-            if (upload.size() > 0 && upload.contentType() != null && upload.contentType().startsWith("image/")) {
-                byte[] bytes;
-                try (InputStream in = upload.content()) {
-                    bytes = in.readAllBytes();
-                }
-                imageId = sha256Hex(bytes) + imageExtension(upload);
-                Files.write(IMAGE_DIR.resolve(imageId), bytes);
-                break; // one image per report
+        UploadedFile upload = ctx.uploadedFile("image");
+        if (upload != null && upload.size() > 0 && upload.contentType() != null && upload.contentType().startsWith("image/")) {
+            byte[] bytes;
+            try (InputStream in = upload.content()) {
+                bytes = in.readAllBytes();
             }
+            imageId = sha256Hex(bytes) + imageExtension(upload);
+            Files.write(IMAGE_DIR.resolve(imageId), bytes);
         }
 
         String line = toCsvLine(name, description, location, contact, imageId);
@@ -91,22 +90,36 @@ public class Main {
             Files.write(file, (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8),
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         }
-        return Map.of("status", "ok", "imageId", imageId);
+        return new ReportResult("ok", imageId, null);
     }
 
-    private static List<Item> readItems(Path file) throws IOException {
-        List<Item> items = new ArrayList<>();
-        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-            if (line.isBlank()) continue;
-            String[] f = parseCsvLine(line);
-            items.add(new Item(
-                    f.length > 0 ? f[0] : "",
-                    f.length > 1 ? f[1] : "",
-                    f.length > 2 ? f[2] : "",
-                    f.length > 3 ? f[3] : "",
-                    f.length > 4 ? f[4] : "-"));
+    /**
+     * Reads every record of the file into a plain Item[] array.
+     * The array grows while reading; it is returned with its exact size.
+     */
+    private static Item[] readItems(Path file) throws IOException {
+        Item[] items = new Item[16];
+        int count = 0;
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) continue;
+                String[] f = parseCsvLine(line);
+                if (count == items.length) items = grow(items);
+                items[count++] = new Item(
+                        f.length > 0 ? f[0] : "",
+                        f.length > 1 ? f[1] : "",
+                        f.length > 2 ? f[2] : "",
+                        f.length > 3 ? f[3] : "",
+                        f.length > 4 ? f[4] : "-");
+            }
         }
-        return items;
+        // copy to an array of the exact size
+        Item[] result = new Item[count];
+        for (int i = 0; i < count; i++) {
+            result[i] = items[i];
+        }
+        return result;
     }
 
     private static String sha256Hex(byte[] bytes) throws Exception {
@@ -147,8 +160,10 @@ public class Main {
         return sb.toString();
     }
 
+    /** splits one csv line into its fields, using a plain array with a counter */
     private static String[] parseCsvLine(String line) {
-        List<String> fields = new ArrayList<>();
+        String[] fields = new String[8];
+        int count = 0;
         StringBuilder current = new StringBuilder();
         boolean inQuotes = false;
         for (int i = 0; i < line.length(); i++) {
@@ -163,14 +178,39 @@ public class Main {
             } else if (c == '"') {
                 inQuotes = true;
             } else if (c == ',') {
-                fields.add(current.toString());
+                if (count == fields.length) fields = grow(fields);
+                fields[count++] = current.toString();
                 current.setLength(0);
             } else {
                 current.append(c);
             }
         }
-        fields.add(current.toString());
-        return fields.toArray(new String[0]);
+        if (count == fields.length) fields = grow(fields);
+        fields[count++] = current.toString();
+        // copy to an array of the exact size
+        String[] result = new String[count];
+        for (int i = 0; i < count; i++) {
+            result[i] = fields[i];
+        }
+        return result;
+    }
+
+    /** doubles the size of a full Item[] array, copying with a loop */
+    private static Item[] grow(Item[] array) {
+        Item[] bigger = new Item[array.length * 2];
+        for (int i = 0; i < array.length; i++) {
+            bigger[i] = array[i];
+        }
+        return bigger;
+    }
+
+    /** doubles the size of a full String[] array, copying with a loop */
+    private static String[] grow(String[] array) {
+        String[] bigger = new String[array.length * 2];
+        for (int i = 0; i < array.length; i++) {
+            bigger[i] = array[i];
+        }
+        return bigger;
     }
 
     private static String orEmpty(String s) {
