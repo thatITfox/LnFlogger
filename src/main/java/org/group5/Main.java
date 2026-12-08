@@ -8,12 +8,25 @@ public class Main {
             javalinConfig.staticFiles.add("/public");
         }).start(8000);
 
-        // api routes be make here u//w//u
-
-        // example API endpoint for refrence
-        app.get("/api/hello", ctx -> {
-            System.out.println("Example api Endpoint");
-            ctx.html("hello world uwu");
+        // route to post found items
+        app.post("/api/found-item", ctx -> {
+           ctx.result("item reported");
         });
+
+        // route to get a list of found items
+        app.get("/api/found-item", ctx -> {
+            ctx.result("listing found items");
+        });
+
+        // route to post lost items
+        app.post("/api/lost-item", ctx -> {
+            ctx.result("item reported");
+        });
+
+        // route to get a list of lost items
+        app.get("/api/lost-item", ctx -> {
+            ctx.result("lost items");
+        });
+
     }
 }
