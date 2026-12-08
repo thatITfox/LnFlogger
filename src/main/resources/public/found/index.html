@@ -4,8 +4,108 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Find or Report found items</title>
+    <style>
+        body { font-family: sans-serif; max-width: 720px; margin: 0 auto; padding: 1rem; line-height: 1.5; }
+        label { display: block; margin-top: 0.75rem; font-weight: bold; }
+        input[type="text"], input[type="email"], textarea {
+            width: 100%; box-sizing: border-box; padding: 0.4rem; margin-top: 0.25rem; font: inherit;
+        }
+        button { margin-top: 1rem; padding: 0.5rem 1.5rem; font: inherit; cursor: pointer; }
+        .item { border: 1px solid #ccc; border-radius: 6px; padding: 0.75rem; margin: 1rem 0; }
+        .item img { max-width: 100%; margin-top: 0.5rem; }
+        .item .meta { color: #555; font-size: 0.9rem; }
+        #status { margin-top: 0.5rem; font-weight: bold; }
+    </style>
 </head>
 <body>
+    <h1>Found items</h1>
+    <p><a href="/">&larr; back to the home page</a> &middot; looking for something you lost? <a href="/lost">go to the lost page</a></p>
 
+    <h2>Report a found item</h2>
+    <form id="report-form">
+        <label>Your name
+            <input type="text" name="name" required>
+        </label>
+        <label>Description of the item
+            <textarea name="description" rows="3" required></textarea>
+        </label>
+        <label>Where did you find it?
+            <input type="text" name="location" required>
+        </label>
+        <label>Contact details (email or phone)
+            <input type="text" name="contact" required>
+        </label>
+        <label>Image of the item (optional)
+            <input type="file" name="image" accept="image/*">
+        </label>
+        <button type="submit">Report found item</button>
+        <p id="status"></p>
+    </form>
+
+    <h2>All found items</h2>
+    <div id="items"><p>Loading...</p></div>
+
+    <script>
+        const API = '/api/found-item';
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text == null ? '' : String(text);
+            return div.innerHTML;
+        }
+
+        async function loadItems() {
+            const list = document.getElementById('items');
+            try {
+                const response = await fetch(API);
+                const items = await response.json();
+                if (!items.length) {
+                    list.innerHTML = '<p>No found items reported yet.</p>';
+                    return;
+                }
+                list.innerHTML = '';
+                for (const item of items.slice().reverse()) { // newest first
+                    const box = document.createElement('div');
+                    box.className = 'item';
+                    box.innerHTML =
+                        '<div><strong>' + escapeHtml(item.description) + '</strong></div>' +
+                        '<div class="meta">found by ' + escapeHtml(item.name) +
+                        ' at ' + escapeHtml(item.location) +
+                        ' &middot; contact: ' + escapeHtml(item.contact) + '</div>';
+                    if (item.imageId && item.imageId !== '-') {
+                        const img = document.createElement('img');
+                        img.src = '/webimages/' + encodeURIComponent(item.imageId);
+                        img.alt = 'image of the found item';
+                        img.loading = 'lazy';
+                        box.appendChild(img);
+                    }
+                    list.appendChild(box);
+                }
+            } catch (err) {
+                list.innerHTML = '<p>Could not load the items.</p>';
+            }
+        }
+
+        document.getElementById('report-form').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            const status = document.getElementById('status');
+            status.textContent = 'Reporting...';
+            try {
+                const response = await fetch(API, { method: 'POST', body: new FormData(this) });
+                const result = await response.json();
+                if (response.ok) {
+                    status.textContent = 'Reported! Thank you.';
+                    this.reset();
+                    await loadItems();
+                } else {
+                    status.textContent = 'Could not report: ' + (result.message || 'missing fields');
+                }
+            } catch (err) {
+                status.textContent = 'Could not report, please try again.';
+            }
+        });
+
+        loadItems();
+    </script>
 </body>
 </html>

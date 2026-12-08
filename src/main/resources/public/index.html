@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Daily Lost and Found activities</title>
+    <style>
+        body { font-family: sans-serif; max-width: 720px; margin: 0 auto; padding: 1rem; line-height: 1.5; }
+        a { color: #0645ad; }
+        .links a { display: block; margin: 0.5rem 0; }
+    </style>
 </head>
 <body>
     <h1>Hello everyone, max the computer fox here</h1>
@@ -10,5 +16,33 @@
         Turns out we can make this some what similar to an apache/nginx
         workload.
     </p>
+
+    <h2>What is LnFlogger?</h2>
+    <p>
+        LnFlogger is a simple lost and found site. Did you lose something?
+        Report it here so others can keep an eye out. Did you find something
+        that is not yours? Report it here so the owner can find you.
+    </p>
+
+    <h2>How to use the site</h2>
+    <ol>
+        <li>Go to the <a href="/lost">Lost items page</a> if you lost something,
+            or the <a href="/found">Found items page</a> if you found something.</li>
+        <li>Fill in the report form: your name, a short description of the item,
+            where it was lost or found, and how people can contact you.</li>
+        <li>You can also attach a picture of the item. It is optional but helps
+            a lot with recognizing the item.</li>
+        <li>Submit the report. It appears in the list below the form right away,
+            together with all the other reports, so you can scroll through them.</li>
+        <li>Check the lists from time to time: if someone reported your item,
+            or reported finding an item you lost, use the contact details to
+            get in touch.</li>
+    </ol>
+
+    <h2>Where to go</h2>
+    <div class="links">
+        <a href="/lost">/lost &mdash; report and browse lost items</a>
+        <a href="/found">/found &mdash; report and browse found items</a>
+    </div>
 </body>
 </html>
