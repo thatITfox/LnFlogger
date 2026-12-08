@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Analyze the lost and found reports</title>
+    <style>
+        body { font-family: sans-serif; max-width: 720px; margin: 0 auto; padding: 1rem; line-height: 1.5; }
+        button { padding: 0.5rem 1.5rem; font: inherit; cursor: pointer; }
+        #status { margin-top: 0.5rem; font-weight: bold; }
+        #analysis { white-space: pre-wrap; border: 1px solid #ccc; border-radius: 6px; padding: 0.75rem; margin-top: 1rem; display: none; }
+    </style>
+</head>
+<body>
+    <h1>Analyze reports</h1>
+    <p><a href="/">&larr; back to the home page</a></p>
+
+    <p>
+        This page asks the AI to read every lost and found report and figure
+        out which lost items might already have been found. It also gets a
+        short summary of everything that was reported.
+    </p>
+
+    <button type="button" id="analyze-button">Analyze the reports</button>
+    <p id="status"></p>
+    <div id="analysis"></div>
+
+    <script>
+        document.getElementById('analyze-button').addEventListener('click', async function () {
+            const status = document.getElementById('status');
+            const analysis = document.getElementById('analysis');
+            const button = this;
+            button.disabled = true;
+            status.textContent = 'Thinking, this can take a moment...';
+            analysis.style.display = 'none';
+            try {
+                const response = await fetch('/api/analyze', { method: 'POST' });
+                const result = await response.json();
+                if (response.ok) {
+                    status.textContent = 'Done.';
+                    analysis.textContent = result.analysis;
+                    analysis.style.display = 'block';
+                } else {
+                    status.textContent = 'Could not analyze: ' + (result.message || 'unknown error');
+                }
+            } catch (err) {
+                status.textContent = 'Could not reach the site, please try again.';
+            } finally {
+                button.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

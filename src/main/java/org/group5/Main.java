@@ -8,6 +8,9 @@ import io.javalin.http.staticfiles.Location;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,6 +24,12 @@ public class Main {
     private static final Path LOST_FILE = Paths.get("lost.txt");
     private static final Path FOUND_FILE = Paths.get("found.txt");
     private static final Path IMAGE_DIR = Paths.get("webimages");
+
+    // settings loaded from a .env file in the working directory
+    // (plain parallel arrays with a counter, no collections)
+    private static final String[] envKeys = new String[64];
+    private static final String[] envValues = new String[64];
+    private static int envCount = 0;
 
     // one report: name, description, location, contact details, image id,
     // and the hash of the password that allows deleting the report.
@@ -38,6 +47,9 @@ public class Main {
         Files.createDirectories(IMAGE_DIR);
         if (Files.notExists(LOST_FILE)) Files.createFile(LOST_FILE);
         if (Files.notExists(FOUND_FILE)) Files.createFile(FOUND_FILE);
+
+        // load settings from .env (environment variables still win)
+        loadDotEnv();
 
         Javalin app = Javalin.create(javalinConfig -> {
             javalinConfig.staticFiles.add("/public", Location.CLASSPATH);
@@ -66,6 +78,12 @@ public class Main {
 
         // route to delete a lost report (index + password)
         app.post("/api/lost-item/delete", ctx -> ctx.json(deleteReport(ctx, LOST_FILE)));
+
+        // route to get an AI analysis: which lost items might have been found
+        app.post("/api/analyze", ctx -> {
+            ctx.contentType("application/json");
+            ctx.result(analyzeReports(ctx));
+        });
     }
 
     /**
@@ -164,6 +182,188 @@ public class Main {
             }
         }
         return new ReportResult("ok", null, null);
+    }
+
+    // ---- .env file and environment variables ----
+
+    /** reads KEY=VALUE lines from a .env file in the working directory */
+    private static void loadDotEnv() {
+        Path dotEnv = Paths.get(".env");
+        if (Files.notExists(dotEnv)) return;
+        try (BufferedReader reader = Files.newBufferedReader(dotEnv, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                int eq = line.indexOf('=');
+                if (eq <= 0) continue;
+                String key = line.substring(0, eq).trim();
+                String value = line.substring(eq + 1).trim();
+                if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+                    value = value.substring(1, value.length() - 1);
+                }
+                if (envCount == envKeys.length) return; // more than 64 entries is not a sane .env file
+                envKeys[envCount] = key;
+                envValues[envCount] = value;
+                envCount++;
+            }
+        } catch (IOException e) {
+            // a broken .env file is ignored, environment variables still work
+        }
+    }
+
+    /** value of a setting: environment variable first, then the .env file */
+    private static String env(String name) {
+        String value = System.getenv(name);
+        if (value != null && !value.isBlank()) return value;
+        for (int i = 0; i < envCount; i++) {
+            if (envKeys[i].equals(name)) return envValues[i];
+        }
+        return null;
+    }
+
+    // ---- AI analysis ----
+
+    /**
+     * Sends the lost and found reports to an OpenAI compatible api
+     * (AI_API_URL, AI_API_KEY, AI_MODEL) and returns its analysis as json.
+     * The request is made with java.net.HttpURLConnection and the json is
+     * built and parsed with plain String methods.
+     */
+    private static String analyzeReports(Context ctx) {
+        String apiKey = env("AI_API_KEY");
+        String apiUrl = env("AI_API_URL");
+        String model = env("AI_MODEL");
+        if (apiKey == null || apiUrl == null || model == null) {
+            ctx.status(503);
+            return errorJson("the AI is not configured. Set AI_API_KEY, AI_API_URL and AI_MODEL in the environment or in the .env file.");
+        }
+        try {
+            Item[] lost = readItems(LOST_FILE);
+            Item[] found = readItems(FOUND_FILE);
+            String body = "{\"model\":" + jsonString(model)
+                    + ",\"messages\":[{\"role\":\"user\",\"content\":" + jsonString(buildPrompt(lost, found)) + "}]}";
+
+            HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
+            try {
+                connection.setRequestMethod("POST");
+                connection.setDoOutput(true);
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(120000);
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setRequestProperty("Authorization", "Bearer " + apiKey);
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+                int code = connection.getResponseCode();
+                InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+                String reply = stream == null ? "" : new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                if (code < 200 || code >= 300) {
+                    ctx.status(502);
+                    return errorJson("the AI service answered with HTTP " + code + ": " + cut(reply, 300));
+                }
+                String content = extractJsonString(reply, "\"content\"");
+                if (content == null) {
+                    ctx.status(502);
+                    return errorJson("could not read the answer of the AI service.");
+                }
+                return "{\"status\":\"ok\",\"analysis\":" + jsonString(content) + "}";
+            } finally {
+                connection.disconnect();
+            }
+        } catch (IOException e) {
+            ctx.status(502);
+            return errorJson("could not reach the AI service: " + e.getMessage());
+        }
+    }
+
+    /** the text sent to the AI: every report of both files plus the task */
+    private static String buildPrompt(Item[] lost, Item[] found) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("These are the reports of a lost and found site.\n\nLOST reports:\n");
+        if (lost.length == 0) sb.append("(none)\n");
+        for (int i = 0; i < lost.length; i++) sb.append(reportToText(i + 1, lost[i]));
+        sb.append("\nFOUND reports:\n");
+        if (found.length == 0) sb.append("(none)\n");
+        for (int i = 0; i < found.length; i++) sb.append(reportToText(i + 1, found[i]));
+        sb.append("\nTask: compare the lost and the found reports. ")
+                .append("For every lost report say if one of the found reports might be the same item ")
+                .append("(quote the found report number and its contact details if it matches), ")
+                .append("then summarize what kind of items were reported, lost and found. ")
+                .append("Write the answer as short plain text.");
+        return sb.toString();
+    }
+
+    private static String reportToText(int number, Item item) {
+        return number + ". name: " + flat(item.name())
+                + ", description: " + flat(item.description())
+                + ", location: " + flat(item.location())
+                + ", contact: " + flat(item.contact()) + "\n";
+    }
+
+    /** json string literal, built and escaped with plain String methods */
+    private static String jsonString(String s) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"') sb.append("\\\"");
+            else if (c == '\\') sb.append("\\\\");
+            else if (c == '\n') sb.append("\\n");
+            else if (c == '\r') sb.append("\\r");
+            else if (c == '\t') sb.append("\\t");
+            else if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+            else sb.append(c);
+        }
+        return sb.append('"').toString();
+    }
+
+    /**
+     * Finds the string value of a json key like "content" in a reply and
+     * resolves escapes, using only indexOf, substring and a char loop.
+     */
+    private static String extractJsonString(String json, String key) {
+        int keyAt = json.indexOf(key);
+        if (keyAt < 0) return null;
+        int colon = json.indexOf(':', keyAt + key.length());
+        if (colon < 0) return null;
+        int i = colon + 1;
+        while (i < json.length() && Character.isWhitespace(json.charAt(i))) i++;
+        if (i >= json.length() || json.charAt(i) != '"') return null;
+        i++; // step behind the opening quote
+        StringBuilder sb = new StringBuilder();
+        while (i < json.length()) {
+            char c = json.charAt(i);
+            if (c == '\\' && i + 1 < json.length()) {
+                char next = json.charAt(i + 1);
+                if (next == 'n') sb.append('\n');
+                else if (next == 'r') sb.append('\r');
+                else if (next == 't') sb.append('\t');
+                else if (next == 'u' && i + 5 < json.length()) {
+                    sb.append((char) Integer.parseInt(json.substring(i + 2, i + 6), 16));
+                    i += 4;
+                } else sb.append(next); // \" \\ and anything else
+                i += 2;
+            } else if (c == '"') {
+                return sb.toString(); // closing quote
+            } else {
+                sb.append(c);
+                i++;
+            }
+        }
+        return null; // no closing quote found
+    }
+
+    private static String errorJson(String message) {
+        return "{\"status\":\"error\",\"message\":" + jsonString(message) + "}";
+    }
+
+    private static String cut(String s, int maxLength) {
+        String flat = s.replace("\r", " ").replace("\n", " ");
+        return flat.length() <= maxLength ? flat : flat.substring(0, maxLength) + "...";
+    }
+
+    private static String flat(String s) {
+        return s.replace("\r", " ").replace("\n", " ");
     }
 
     /**
