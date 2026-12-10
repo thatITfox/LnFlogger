@@ -7,6 +7,8 @@ already have been found.
 Built with Java, Javalin 6.7.0 and Maven. No database: everything is stored
 in plain text files.
 
+You guys can check out our demo site at: https://github.com/thatITfox/LnFlogger
+
 ## Pages
 
 | Route      | What it does                                              |
