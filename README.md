@@ -7,7 +7,7 @@ already have been found.
 Built with Java, Javalin 6.7.0 and Maven. No database: everything is stored
 in plain text files.
 
-You guys can check out our demo site at: https://github.com/thatITfox/LnFlogger
+You guys can check out our temporary demo site at: https://lnflogger.maxthecomputerfox.online/
 
 ## Pages
 
