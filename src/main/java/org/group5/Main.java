@@ -10,7 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -244,7 +244,7 @@ public class Main {
             String body = "{\"model\":" + jsonString(model)
                     + ",\"messages\":[{\"role\":\"user\",\"content\":" + jsonString(buildPrompt(lost, found)) + "}]}";
 
-            HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
+            HttpURLConnection connection = (HttpURLConnection) URI.create(apiUrl).toURL().openConnection();
             try {
                 connection.setRequestMethod("POST");
                 connection.setDoOutput(true);
